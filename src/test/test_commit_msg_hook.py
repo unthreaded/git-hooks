@@ -57,6 +57,33 @@ class TestCommitMsgHook(BaseUnitTest.BaseTestCase):
         self.mock_sys.exit.assert_called_once_with(ExitCode.SUCCESS.value)
         self.mock_hook_runner.assert_called_once_with("X", "Y", ANY)
 
+    def test_debug_is_case_insensitive_and_paths_are_literal(self):
+        self.mock_sys.argv = ['hook', '--DeBuG', '--repo', '--debug']
+        sut.main()
+        self.mock_logging.warning.assert_called_once_with("Running in debug mode***")
+        self.mock_hook_runner.assert_called_once_with("--repo", "--debug", ANY)
+
+    def test_option_like_file_names(self):
+        for name in ('--help', '--deb', '--debug=value', '--'):
+            with self.subTest(name=name):
+                self.mock_sys.argv = ['hook', name]
+                sut.main()
+                self.mock_hook_runner.assert_called_once_with(self.mock_os.getcwd(), name, ANY)
+                self.mock_hook_runner.reset_mock()
+
+    def test_invalid_argument_counts(self):
+        for arguments, expected in (([], 2), (['msg', '--debug'], 2),
+                                    (['--DEBUG', 'repo'], 4), (['--debug', 'repo', 'msg', 'x'], 4)):
+            with self.subTest(arguments=arguments):
+                self.mock_sys.argv = ['hook', *arguments]
+                sut.main()
+                self.mock_logging.error.assert_called_once_with(
+                    "Excepted %s arguments but got %s", expected, len(self.mock_sys.argv))
+                self.mock_sys.exit.assert_called_once_with(ExitCode.FAILURE.value)
+                self.mock_hook_runner.assert_not_called()
+                self.mock_logging.reset_mock()
+                self.mock_sys.exit.reset_mock()
+
     def test_correct_prod_command_line_args(self):
         self.mock_os.getcwd.return_value = "test_value"
         self.mock_sys.argv = ['Dummy path', "VALUE"]
