@@ -2,6 +2,7 @@
     This file handles command line arguments and invoking the hook
 """
 
+import argparse
 import logging
 import os
 import sys
@@ -70,37 +71,29 @@ def main():
     if __name__ == "__main__":
         logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 
-        num_command_line_args: int = len(sys.argv)
-        debug_mode: bool = False
-        if num_command_line_args <= 1:
-            exit_invalid_num_command_line_arguments(NUM_PROD_ARGUMENTS_EXPECTED)
-            return
-
-        if sys.argv[1].lower() == DEBUG_FLAG:
-            debug_mode = True
-            logging.warning("Running in debug mode***")
-
-        num_args_expected: int = \
-            NUM_DEBUG_ARGUMENTS_EXPECTED if debug_mode else NUM_PROD_ARGUMENTS_EXPECTED
-
-        if num_command_line_args != num_args_expected:
-            exit_invalid_num_command_line_arguments(num_args_expected)
-            return
-
-        git_repo_path: str
-        git_commit_msg_file_name: str
-
+        parser = argparse.ArgumentParser(add_help=False, exit_on_error=False)
+        arguments = sys.argv[1:]
+        debug_mode = arguments and arguments[0].lower() == DEBUG_FLAG
         if debug_mode:
-            git_repo_path = sys.argv[2]
-            git_commit_msg_file_name = sys.argv[3]
+            logging.warning("Running in debug mode***")
+            parser.add_argument("git_repo_path")
+            arguments = arguments[1:]
         else:
-            git_repo_path = os.getcwd()
-            git_commit_msg_file_name = sys.argv[1]
+            parser.set_defaults(git_repo_path=os.getcwd())
+        parser.add_argument("git_commit_msg_file_name")
+
+        try:
+            # Git paths are literal, even when they start with a dash.
+            args = parser.parse_args(["--", *arguments])
+        except argparse.ArgumentError:
+            exit_invalid_num_command_line_arguments(
+                NUM_DEBUG_ARGUMENTS_EXPECTED if debug_mode else NUM_PROD_ARGUMENTS_EXPECTED)
+            return
 
         sys.exit(
             CommitMessageHookRunner(
-                git_repo_path,
-                git_commit_msg_file_name,
+                args.git_repo_path,
+                args.git_commit_msg_file_name,
                 get_config()
             ).run().value
         )
